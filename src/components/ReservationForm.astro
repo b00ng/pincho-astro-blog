@@ -194,14 +194,28 @@ if (googleFormId.startsWith('http://') || googleFormId.startsWith('https://')) {
     <div class="success-icon-wrapper">
       <i class="fas fa-check-circle"></i>
     </div>
-    <h3>{isEn ? 'Reservation Successful!' : 'Đặt Bàn Thành Công!'}</h3>
-    <p class="success-msg">
+    <h3>{isEn ? 'RESERVATION REQUEST SUBMITTED SUCCESSFULLY!' : 'GỬI YÊU CẦU ĐẶT BÀN THÀNH CÔNG!'}</h3>
+    <div class="success-msg">
       {isEn ? (
-        <>Thank you for choosing <strong>Pincho — Tapas Kitchen & Drinks</strong>. Our customer care team will call you within <strong>30 minutes</strong> to confirm your reservation.</>
+        <>
+          <p>
+            Pincho has received your reservation request. Our customer care team will check table availability and send you a confirmation email within <strong>30 minutes</strong>. Should we need any additional information, we will contact you by phone.
+          </p>
+          <p>
+            Your reservation is only confirmed once you receive a confirmation notice from Pincho. Thank you for choosing <strong>Pincho – Tapas Kitchen &amp; Drinks</strong>!
+          </p>
+        </>
       ) : (
-        <>Cảm ơn bạn đã lựa chọn <strong>Pincho — Tapas Kitchen & Drinks</strong>. Đội ngũ chăm sóc khách hàng của chúng tôi sẽ gọi điện xác nhận đặt bàn của bạn trong vòng <strong>30 phút</strong>.</>
+        <>
+          <p>
+            Pincho đã nhận được yêu cầu đặt bàn của bạn. Đội ngũ chăm sóc khách hàng sẽ kiểm tra tình trạng bàn và gửi email xác nhận đặt bàn trong vòng <strong>30 phút</strong>. Trong trường hợp cần thêm thông tin, chúng tôi sẽ liên hệ với bạn qua điện thoại.
+          </p>
+          <p>
+            Đặt bàn chỉ được xác nhận sau khi nhận được thông báo xác nhận từ Pincho. Cảm ơn bạn đã lựa chọn <strong>Pincho – Tapas Kitchen &amp; Drinks</strong>!
+          </p>
+        </>
       )}
-    </p>
+    </div>
 
     <div class="success-summary" id="success-summary">
       <!-- Dynamically populated via JS -->
@@ -487,6 +501,14 @@ if (googleFormId.startsWith('http://') || googleFormId.startsWith('https://')) {
     max-width: 520px;
     margin: 0 auto 2rem;
     line-height: 1.7;
+  }
+
+  .success-msg p {
+    margin: 0;
+  }
+
+  .success-msg p + p {
+    margin-top: 1rem;
   }
 
   .success-summary {
