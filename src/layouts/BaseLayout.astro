@@ -186,7 +186,13 @@ const isActive = (href: string) => {
         </div>
       </div>
       <div class="footer-bottom">
-        <p>&copy; {new Date().getFullYear()} <strong>Pincho</strong> — Tapas Kitchen & Drinks. {isEn ? 'All rights reserved.' : 'Bản quyền thuộc về Pincho.'}</p>
+        <p>
+          &copy; {new Date().getFullYear()} <strong>Pincho</strong> — Tapas Kitchen & Drinks. {isEn ? 'All rights reserved.' : 'Bản quyền thuộc về Pincho.'}
+          <span style="margin: 0 0.5rem; opacity: 0.4;">·</span>
+          <a href={isEn ? '/en/privacy-policy/' : '/privacy-policy/'} style="color: rgba(255,255,255,0.75); text-decoration: underline; text-underline-offset: 3px;">
+            {isEn ? 'Privacy Policy' : 'Chính sách bảo mật'}
+          </a>
+        </p>
       </div>
     </div>
   </footer>

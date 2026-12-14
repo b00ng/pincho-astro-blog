@@ -1,0 +1,350 @@
+---
+interface Props {
+  lang: 'vi' | 'en';
+}
+
+const { lang } = Astro.props;
+const isEn = lang === 'en';
+---
+
+<section class="section policy-section">
+  <div class="container">
+    <article class="policy-card">
+      <div class="policy-lang-bar" aria-label="Ngôn ngữ / Language">
+        <a href="/privacy-policy/" class:list={['policy-lang-link', { active: !isEn }]}>
+          <span aria-hidden="true">🇻🇳</span> Tiếng Việt
+        </a>
+        <span class="policy-lang-sep" aria-hidden="true">|</span>
+        <a href="/en/privacy-policy/" class:list={['policy-lang-link', { active: isEn }]}>
+          <span aria-hidden="true">🇬🇧</span> English
+        </a>
+      </div>
+
+      <p class="policy-ornament" aria-hidden="true">◆ ◆ ◆</p>
+
+      {!isEn ? (
+        <div lang="vi" id="tieng-viet">
+          <h2 class="policy-title">Chính sách bảo mật — Pincho – Tapas Kitchen &amp; Drinks</h2>
+          <p class="policy-effective">Có hiệu lực từ ngày 14/12/2026 · Cập nhật lần cuối: 14/12/2026</p>
+
+          <p>
+            Chính sách bảo mật này giải thích cách Pincho – Tapas Kitchen &amp; Drinks (“Pincho”, “chúng tôi”) thu thập, sử dụng và bảo vệ thông tin cá nhân khi bạn truy cập website pincho.vn, đặt bàn tại nhà hàng, hoặc tương tác với hồ sơ doanh nghiệp của chúng tôi trên Google (Google Business Profile).
+          </p>
+
+          <h2>1. Thông tin chúng tôi thu thập</h2>
+          <p><span class="lead">Thông tin đặt bàn.</span> Khi bạn đặt bàn trực tuyến hoặc qua điện thoại, chúng tôi thu thập họ tên, số điện thoại, địa chỉ email, ngày giờ đặt bàn, số khách, không gian ưu tiên và ghi chú/yêu cầu đặc biệt mà bạn cung cấp.</p>
+          <p><span class="lead">Thông tin liên hệ.</span> Khi bạn gửi email, nhắn tin qua fanpage hoặc gọi điện cho chúng tôi, chúng tôi lưu nội dung trao đổi để hỗ trợ bạn.</p>
+          <p><span class="lead">Đánh giá trên Google.</span> Chúng tôi sử dụng Google Business Profile API để đọc các đánh giá công khai (review) về các địa điểm của That Group — bao gồm Pincho, Salmonoid, LAC – Lost and Chill và Senté — gồm tên người đánh giá, số sao, nội dung đánh giá, thời gian đăng và câu trả lời của nhà hàng. Đây là thông tin bạn đã công khai trên Google.</p>
+          <p><span class="lead">Dữ liệu kỹ thuật.</span> Website có thể ghi nhận thông tin kỹ thuật cơ bản (loại trình duyệt, thiết bị, trang đã xem) và sử dụng cookie để vận hành website và đo lường lưu lượng truy cập.</p>
+
+          <h2>2. Mục đích sử dụng</h2>
+          <ul>
+            <li>Xác nhận, thay đổi hoặc hủy đặt bàn; liên hệ với bạn về đặt bàn của bạn.</li>
+            <li>Chăm sóc khách hàng và xử lý phản hồi, khiếu nại.</li>
+            <li>Theo dõi chất lượng dịch vụ: tổng hợp các đánh giá trên Google, cảnh báo nội bộ khi có đánh giá thấp (từ 3 sao trở xuống) để đội ngũ kịp thời phản hồi khách hàng, và lập báo cáo chất lượng định kỳ cho ban quản lý.</li>
+            <li>Cải thiện thực đơn, dịch vụ và trải nghiệm tại nhà hàng.</li>
+            <li>Tuân thủ nghĩa vụ pháp lý khi được yêu cầu.</li>
+          </ul>
+          <p>Chúng tôi không bán thông tin cá nhân của bạn và không sử dụng dữ liệu đánh giá Google cho quảng cáo.</p>
+
+          <h2>3. Sử dụng dữ liệu Google (Google API Services)</h2>
+          <p>Hệ thống nội bộ của chúng tôi truy cập Google Business Profile API với quyền business.manage để đọc đánh giá và câu trả lời của các địa điểm thuộc That Group. Dữ liệu này được lưu trong bảng tính nội bộ (Google Sheets) chỉ dành cho nhân sự được ủy quyền, phục vụ các mục đích tại Mục 2.</p>
+          <p>
+            Việc sử dụng thông tin nhận được từ Google API tuân thủ Chính sách dữ liệu người dùng của Google API Services (<a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">https://developers.google.com/terms/api-services-user-data-policy</a>), bao gồm các yêu cầu về Sử dụng giới hạn (Limited Use): dữ liệu chỉ được dùng để cung cấp và cải thiện tính năng theo dõi chất lượng dịch vụ cho chính chúng tôi, không chuyển giao cho bên thứ ba vì mục đích quảng cáo, không dùng để xây dựng hồ sơ người dùng cho mục đích khác.
+          </p>
+
+          <h2>4. Chia sẻ thông tin</h2>
+          <p>Chúng tôi chỉ chia sẻ thông tin trong các trường hợp sau:</p>
+          <ul>
+            <li>Trong nội bộ That Group và với nhà cung cấp dịch vụ cần thiết để vận hành (ví dụ: nền tảng đặt bàn, dịch vụ email), theo thỏa thuận bảo mật.</li>
+            <li>Khi pháp luật yêu cầu hoặc theo yêu cầu hợp lệ của cơ quan nhà nước có thẩm quyền.</li>
+          </ul>
+
+          <h2>5. Lưu trữ và bảo mật</h2>
+          <p>Thông tin đặt bàn và dữ liệu đánh giá được lưu trên các hệ thống có kiểm soát truy cập, chỉ nhân sự được ủy quyền mới được xem. Chúng tôi lưu giữ thông tin trong thời gian cần thiết cho các mục đích nêu trên và theo quy định pháp luật, sau đó xóa hoặc ẩn danh.</p>
+
+          <h2>6. Quyền của bạn</h2>
+          <p>Bạn có quyền yêu cầu truy cập, chỉnh sửa hoặc xóa thông tin cá nhân của mình, và rút lại sự đồng ý cho việc xử lý dữ liệu (trong phạm vi pháp luật cho phép). Đối với đánh giá bạn đã đăng trên Google, bạn có thể chỉnh sửa hoặc xóa trực tiếp trên Google; bản sao trong hệ thống nội bộ của chúng tôi sẽ được cập nhật hoặc xóa theo yêu cầu hợp lệ của bạn.</p>
+          <p>Để thực hiện các quyền này, vui lòng liên hệ theo thông tin tại Mục 8.</p>
+
+          <h2>7. Cookie</h2>
+          <p>Website sử dụng cookie cần thiết cho vận hành và cookie phân tích để hiểu cách khách truy cập sử dụng trang. Bạn có thể tắt cookie trong cài đặt trình duyệt; một số tính năng (như đặt bàn trực tuyến) có thể bị ảnh hưởng.</p>
+
+          <h2>8. Liên hệ</h2>
+          <address>
+            <strong>Pincho – Tapas Kitchen &amp; Drinks</strong><br />
+            34C Cao Bá Quát, Ba Đình, Hà Nội<br />
+            Hotline đặt bàn: <a href="tel:+84949022882">0949.022.882</a><br />
+            Email: <a href="mailto:contact@pincho.vn">contact@pincho.vn</a><br />
+            Website: <a href="https://pincho.vn">www.pincho.vn</a>
+          </address>
+
+          <h2>9. Thay đổi chính sách</h2>
+          <p>Chúng tôi có thể cập nhật chính sách này theo thời gian. Phiên bản mới nhất luôn được đăng tại trang này kèm ngày hiệu lực. Việc bạn tiếp tục sử dụng website sau khi chính sách thay đổi đồng nghĩa bạn chấp nhận phiên bản mới.</p>
+        </div>
+      ) : (
+        <div lang="en" id="english">
+          <h2 class="policy-title">Privacy Policy — Pincho – Tapas Kitchen &amp; Drinks</h2>
+          <p class="policy-effective">Effective 14 December 2026 · Last updated: 14 December 2026</p>
+
+          <p>
+            This Privacy Policy explains how Pincho – Tapas Kitchen &amp; Drinks (“Pincho”, “we”, “us”) collects, uses and protects personal information when you visit pincho.vn, make a reservation with us, or interact with our Google Business Profile listings.
+          </p>
+
+          <h2>1. Information we collect</h2>
+          <p><span class="lead">Reservation details.</span> When you book a table online or by phone, we collect your name, phone number, email address, reservation date and time, party size, seating preference, and any notes or special requests you provide.</p>
+          <p><span class="lead">Contact information.</span> When you email us, message our fanpage, or call us, we keep the content of that correspondence so we can assist you.</p>
+          <p><span class="lead">Google reviews.</span> We use the Google Business Profile API to read public reviews of That Group locations — including Pincho, Salmonoid, LAC – Lost and Chill and Senté — namely the reviewer's display name, star rating, review text, posting time, and the restaurant's reply. This is information you have already made public on Google.</p>
+          <p><span class="lead">Technical data.</span> Our website may record basic technical information (browser type, device, pages viewed) and uses cookies to operate the site and measure traffic.</p>
+
+          <h2>2. How we use information</h2>
+          <ul>
+            <li>To confirm, change or cancel your reservation, and to contact you about it.</li>
+            <li>For customer care and handling feedback or complaints.</li>
+            <li>To monitor service quality: aggregating Google reviews, sending internal alerts when a low rating (3 stars or fewer) arrives so our team can respond to the guest promptly, and preparing periodic quality reports for management.</li>
+            <li>To improve our menu, service and guest experience.</li>
+            <li>To comply with legal obligations where required.</li>
+          </ul>
+          <p>We do not sell your personal information, and we do not use Google review data for advertising.</p>
+
+          <h2>3. Use of Google data (Google API Services)</h2>
+          <p>Our internal system accesses the Google Business Profile API with the business.manage scope to read reviews and owner replies for That Group locations. This data is stored in an internal spreadsheet (Google Sheets) accessible only to authorised staff, for the purposes in Section 2.</p>
+          <p>
+            Our use of information received from Google APIs adheres to the Google API Services User Data Policy (<a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">https://developers.google.com/terms/api-services-user-data-policy</a>), including the Limited Use requirements: the data is used only to provide and improve our own service-quality monitoring, is not transferred to third parties for advertising, and is not used to build user profiles for other purposes.
+          </p>
+
+          <h2>4. Sharing information</h2>
+          <p>We share information only:</p>
+          <ul>
+            <li>Within That Group and with service providers necessary to operate our business (for example, reservation platforms and email services), under confidentiality terms.</li>
+            <li>Where required by law or by a lawful request from a competent authority.</li>
+          </ul>
+
+          <h2>5. Storage and security</h2>
+          <p>Reservation details and review data are stored on access-controlled systems that only authorised staff can view. We retain information for as long as needed for the purposes above and as required by law, after which it is deleted or anonymised.</p>
+
+          <h2>6. Your rights</h2>
+          <p>You may request access to, correction of, or deletion of your personal information, and may withdraw consent to its processing where the law permits. For reviews you posted on Google, you can edit or delete them directly on Google; the copy in our internal system will be updated or deleted following a valid request from you.</p>
+          <p>To exercise these rights, please contact us using the details in Section 8.</p>
+
+          <h2>7. Cookies</h2>
+          <p>Our website uses cookies that are necessary for operation and analytics cookies that help us understand how visitors use the site. You can disable cookies in your browser settings; some features (such as online booking) may be affected.</p>
+
+          <h2>8. Contact</h2>
+          <address>
+            <strong>Pincho – Tapas Kitchen &amp; Drinks</strong><br />
+            34C Cao Ba Quat, Ba Dinh, Hanoi, Vietnam<br />
+            Reservations hotline: <a href="tel:+84949022882">+84 949.022.882</a><br />
+            Email: <a href="mailto:contact@pincho.vn">contact@pincho.vn</a><br />
+            Website: <a href="https://pincho.vn">www.pincho.vn</a>
+          </address>
+
+          <h2>9. Changes to this policy</h2>
+          <p>We may update this policy from time to time. The latest version will always be posted on this page with its effective date. Your continued use of the website after a change means you accept the updated policy.</p>
+        </div>
+      )}
+
+      <p class="policy-endmark" aria-hidden="true">◆ ◆ ◆</p>
+    </article>
+  </div>
+</section>
+
+<style>
+  .policy-section {
+    background: #faf5ec;
+    padding: 56px 0 84px;
+  }
+
+  .policy-card {
+    max-width: 820px;
+    margin: 0 auto;
+    background: #fffdf8;
+    border: 1px solid #e7d9c6;
+    border-radius: 18px;
+    padding: 44px 56px 44px;
+    box-shadow: 0 18px 44px rgba(90, 55, 20, 0.08);
+    color: #2b1d14;
+    font-size: 1rem;
+    line-height: 1.78;
+  }
+
+  .policy-lang-bar {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 24px;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .policy-lang-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    color: #2b1d14;
+    border: 1px solid transparent;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .policy-lang-link:hover {
+    background: #f3e8d7;
+    color: #a63f04;
+  }
+
+  .policy-lang-link.active {
+    background: #f3e8d7;
+    border-color: #e7d9c6;
+    color: #a63f04;
+  }
+
+  .policy-lang-sep {
+    color: #6f5b4c;
+  }
+
+  .policy-ornament {
+    text-align: center;
+    color: #c75109;
+    letter-spacing: 0.55em;
+    font-size: 13px;
+    margin: 0 0 18px;
+  }
+
+  .policy-card .policy-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.65rem, 4vw, 2.35rem);
+    line-height: 1.24;
+    text-align: center;
+    color: #2b1d14;
+    margin: 0 0 14px;
+    text-wrap: balance;
+  }
+
+  .policy-effective {
+    text-align: center;
+    color: #6f5b4c;
+    font-size: 0.92rem;
+    font-weight: 600;
+    margin: 0 auto 30px;
+    padding-bottom: 26px;
+    border-bottom: 1px solid #e7d9c6;
+  }
+
+  .policy-card h2:not(.policy-title) {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(1.22rem, 2.8vw, 1.48rem);
+    line-height: 1.35;
+    margin: 36px 0 12px;
+    color: #2b1d14;
+  }
+
+  .policy-card h2:not(.policy-title)::after {
+    content: "";
+    display: block;
+    width: 44px;
+    height: 2px;
+    background: #c75109;
+    margin-top: 9px;
+    border-radius: 2px;
+  }
+
+  .policy-card p {
+    margin: 0 0 16px;
+    color: #2b1d14;
+  }
+
+  .policy-card p .lead {
+    font-weight: 700;
+  }
+
+  .policy-card a {
+    color: #a63f04;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    overflow-wrap: anywhere;
+  }
+
+  .policy-card a:hover {
+    color: #c75109;
+  }
+
+  .policy-card .policy-lang-link {
+    text-decoration: none;
+  }
+
+  .policy-card ul {
+    list-style: disc;
+    margin: 0 0 16px;
+    padding-left: 22px;
+  }
+
+  .policy-card li {
+    margin: 0 0 9px;
+    color: #2b1d14;
+  }
+
+  .policy-card li::marker {
+    color: #c75109;
+  }
+
+  .policy-card address {
+    font-style: normal;
+    background: #faf5ec;
+    border: 1px solid #e7d9c6;
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin: 0 0 16px;
+    line-height: 1.85;
+  }
+
+  .policy-card address strong {
+    font-family: var(--font-display);
+    font-size: 1.12rem;
+  }
+
+  .policy-endmark {
+    text-align: center;
+    color: #c75109;
+    letter-spacing: 0.55em;
+    font-size: 13px;
+    margin: 44px 0 0;
+  }
+
+  @media (max-width: 640px) {
+    .policy-section {
+      padding: 28px 0 60px;
+    }
+
+    .policy-card {
+      padding: 30px 22px 32px;
+      border-radius: 14px;
+    }
+
+    .policy-card address {
+      padding: 16px 18px;
+    }
+  }
+
+  @media print {
+    .policy-section {
+      background: #fff;
+      padding: 0;
+    }
+
+    .policy-card {
+      border: none;
+      box-shadow: none;
+      border-radius: 0;
+      padding: 0;
+      max-width: none;
+    }
+
+    .policy-lang-bar {
+      display: none;
+    }
+  }
+</style>
