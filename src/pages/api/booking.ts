@@ -22,6 +22,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     cfg: receiptConfig(),
     id: booking.receiptId,
     email: booking.email,
+    details: [booking.date, booking.time, booking.guests, booking.space, booking.name, booking.phone].join('|'),
     notes: notesWithSpace(booking),
     forward: (notes) => postBookingToGoogleForm(booking, notes),
   });

@@ -366,7 +366,7 @@ const messages = isEn
   }
 
   async function fetchStatus(): Promise<string> {
-    const res = await fetch('/api/booking-status', { cache: 'no-store' });
+    const res = await fetch(`/api/booking-status?id=${encodeURIComponent(receiptId())}`, { cache: 'no-store' });
     return ((await res.json()) as { outcome?: string }).outcome ?? 'checking';
   }
 

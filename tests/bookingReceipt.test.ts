@@ -21,9 +21,11 @@ const VECTOR = { email: ' Guest@Example.com ', fp: '513935c4d2db2d2d984dff1d' };
 
 /** In-memory booking script: claims, releases and statuses. */
 class FakeScript {
-  receipts = new Map<string, { s: string; fp: string }>();
+  receipts = new Map<string, { s: string; fp: string; dh?: string; n?: string }>();
   calls: string[] = [];
   down = false;
+  /** Store the next claim, then fail to answer it. */
+  loseNextClaimAnswer = false;
   /** What intake decides when the tagged row arrives. */
   onRow: ((id: string) => void) | null = null;
   fetch = (async (_url: string, init: { body: string }) => {
@@ -32,12 +34,18 @@ class FakeScript {
     if (this.down) throw new Error('offline');
     if (req.key !== 'site-key') return Response.json({ ok: false, error: 'unauthorized' });
     const rec = this.receipts.get(req.id);
-    if (rec && rec.fp !== req.fp) return Response.json({ ok: true, status: 'conflict', forward: false });
+    if (rec && (rec.fp !== req.fp || (req.dh && rec.dh && rec.dh !== req.dh))) {
+      return Response.json({ ok: true, status: 'conflict', forward: false });
+    }
     if (req.action === 'claim' && (!rec || rec.s === 'reserved')) {
-      this.receipts.set(req.id, { s: 'forwarding', fp: req.fp });
+      this.receipts.set(req.id, { s: 'forwarding', fp: req.fp, dh: req.dh, n: req.n });
+      if (this.loseNextClaimAnswer) {
+        this.loseNextClaimAnswer = false;
+        throw new Error('answer lost');
+      }
       return Response.json({ ok: true, status: 'forwarding', forward: true });
     }
-    if (req.action === 'release' && rec?.s === 'forwarding') rec.s = 'reserved';
+    if (req.action === 'release' && rec?.s === 'forwarding' && rec.n === req.n) rec.s = 'reserved';
     return Response.json({ ok: true, status: rec?.s ?? 'unknown', forward: false });
   }) as unknown as typeof fetch;
   /** The tagged row reaches intake. */
@@ -62,8 +70,11 @@ const forwardWith = (result: ForwardResult, rowOutcome: string | null = 'receive
   if (result !== 'failed' && rowOutcome) script.arrive(notes, rowOutcome);
   return result;
 };
-const submit = (forward: (n: string) => Promise<ForwardResult>, o: { id?: unknown; email?: string } = {}) =>
-  submitWithReceipt({ cfg, id: o.id ?? ID, email: o.email ?? 'guest@example.com', notes: 'Sinh nhật', forward });
+const submit = (forward: (n: string) => Promise<ForwardResult>, o: { id?: unknown; email?: string; details?: string } = {}) =>
+  submitWithReceipt({
+    cfg, id: o.id ?? ID, email: o.email ?? 'guest@example.com', details: o.details ?? '2026-12-24|19:00|4',
+    notes: 'Sinh nhật', forward,
+  });
 
 describe('receipt helpers', () => {
   it('makes unpredictable IDs in the script format', () => {
@@ -139,6 +150,28 @@ describe('submitting with a receipt', () => {
     assert.equal(posted.length, 1);
   });
 
+  it('releases a claim whose answer was lost, so the retry posts once', async () => {
+    script.loseNextClaimAnswer = true;
+    assert.equal((await submit(forwardWith('ok'))).outcome, 'unavailable');
+    assert.equal(posted.length, 0);
+    assert.equal(script.receipts.get(ID)?.s, 'reserved');
+    assert.equal((await submit(forwardWith('ok'))).outcome, 'received');
+    assert.equal(posted.length, 1);
+  });
+
+  it('treats a retry with edited details as a conflict, not a new booking', async () => {
+    await submit(forwardWith('ok', null));
+    const edited = await submit(forwardWith('ok'), { details: '2026-12-25|19:00|4' });
+    assert.equal(edited.outcome, 'conflict');
+    assert.equal(posted.length, 1);
+  });
+
+  it('lets the guest retry when the script reports nothing on its way', async () => {
+    await submit(forwardWith('ok', null));
+    script.receipts.get(ID)!.s = 'reserved'; // the forward went stale with no row
+    assert.equal((await checkReceipt(cfg, `${ID}.${VECTOR.fp}`)), 'failed');
+  });
+
   it('posts nothing when the booking script is unreachable', async () => {
     script.down = true;
     assert.equal((await submit(forwardWith('ok'))).outcome, 'unavailable');
@@ -168,5 +201,7 @@ describe('checking the session receipt', () => {
     assert.equal(await checkReceipt(cfg, r.cookie), 'received');
     assert.equal(await checkReceipt(cfg, undefined), 'none');
     assert.equal(await checkReceipt(cfg, `${newReceiptId()}.${VECTOR.fp}`), 'none');
+    assert.equal(await checkReceipt(cfg, r.cookie, ID), 'received', 'the tab that made it');
+    assert.equal(await checkReceipt(cfg, r.cookie, newReceiptId()), 'none', 'another tab');
   });
 });

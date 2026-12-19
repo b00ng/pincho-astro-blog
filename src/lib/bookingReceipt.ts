@@ -6,7 +6,10 @@
  * matched their Google Form row. The browser makes one receipt ID per form
  * fill and resends it on every retry. The server:
  *   1. claims the ID with the booking script (only the first claim may post
- *      the form; a retry gets the current status instead);
+ *      the form; a retry gets the current status instead). The claim carries
+ *      a nonce for this request, so this request alone can release it when it
+ *      did not post, and a hash of the booking details, so a retry with
+ *      edited details is a conflict rather than a different booking;
  *   2. posts the Google Form once, with "[Ref: <ID>]" appended to the notes;
  *   3. asks the script for the status until the row is matched.
  * An HTTP 200 from Google is not proof: Google answers 200 to rejected
@@ -41,6 +44,9 @@ export type ReceiptOutcome =
   | 'unavailable'
   /** Receipts are not configured: posted the old way, not verified. */
   | 'unverified';
+
+/** Shorter than the server's wait: the script waits at most 5 s for its lock. */
+const SCRIPT_TIMEOUT_MS = 15000;
 
 export interface ReceiptConfig {
   /** The booking script's web app URL. */
@@ -79,10 +85,17 @@ export function isReceiptId(id: unknown): id is string {
   return typeof id === 'string' && ID_PATTERN.test(id);
 }
 
-export async function receiptFingerprint(email: string): Promise<string> {
-  const data = new TextEncoder().encode(email.trim().toLowerCase());
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+async function sha256Hex24(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+}
+
+export async function receiptFingerprint(email: string): Promise<string> {
+  return sha256Hex24(email.trim().toLowerCase());
+}
+
+function newNonce(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** The notes as posted to the Google Form. The script strips the tag. */
@@ -106,26 +119,40 @@ interface ScriptAnswer {
   error?: string;
 }
 
-async function askScript(cfg: ReceiptConfig, action: string, id: string, fp: string): Promise<ScriptAnswer> {
+async function askScript(
+  cfg: ReceiptConfig,
+  action: string,
+  id: string,
+  fp: string,
+  extra: { n?: string; dh?: string } = {},
+): Promise<ScriptAnswer> {
+  let answer: ScriptAnswer;
   try {
     const res = await (cfg.fetchImpl ?? fetch)(`${cfg.url}${cfg.url!.includes('?') ? '&' : '?'}receipt=1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: cfg.key, action, id, fp }),
+      body: JSON.stringify({ key: cfg.key, action, id, fp, ...extra }),
       redirect: 'follow',
-      signal: AbortSignal.timeout(cfg.timeoutMs ?? 10000),
+      signal: AbortSignal.timeout(cfg.timeoutMs ?? SCRIPT_TIMEOUT_MS),
     });
-    if (!res.ok) return { ok: false, error: `http_${res.status}` };
-    return (await res.json()) as ScriptAnswer;
+    answer = res.ok ? ((await res.json()) as ScriptAnswer) : { ok: false, error: `http_${res.status}` };
   } catch {
-    return { ok: false, error: 'network' };
+    answer = { ok: false, error: 'network' };
   }
+  // A refused key or a missing script version blocks every booking: say so
+  // in the server log, without guest details.
+  if (!answer.ok && answer.error !== 'busy' && answer.error !== 'network') {
+    console.warn(`[booking-receipt] the booking script refused ${action}: ${answer.error}`);
+  }
+  return answer;
 }
 
 function outcomeOf(status: string | undefined): ReceiptOutcome {
   if (status === 'received') return 'received';
   if (status === 'not_accepted' || status === 'mismatch') return 'not_accepted';
   if (status === 'conflict') return 'conflict';
+  // Released, or forwarded long ago with no row: nothing is on its way.
+  if (status === 'reserved') return 'failed';
   return 'checking';
 }
 
@@ -158,6 +185,8 @@ export async function submitWithReceipt(opts: {
   cfg: ReceiptConfig;
   id: unknown;
   email: string;
+  /** Everything that defines the booking (date, time, party, place...). */
+  details: string;
   notes: string | undefined;
   forward: (notes: string) => Promise<ForwardResult>;
 }): Promise<SubmitResult> {
@@ -168,9 +197,15 @@ export async function submitWithReceipt(opts: {
   }
   const id = isReceiptId(opts.id) ? opts.id : newReceiptId();
   const fp = await receiptFingerprint(opts.email);
+  const n = newNonce();
   const cookie = formatReceiptCookie(id, fp);
-  const claim = await askScript(cfg, 'claim', id, fp);
-  if (!claim.ok) return { outcome: 'unavailable', forwarded: false };
+  const claim = await askScript(cfg, 'claim', id, fp, { n, dh: await sha256Hex24(opts.details) });
+  if (!claim.ok) {
+    // The claim may have been stored with its answer lost. Nothing was
+    // posted, so release it; only this request's nonce can.
+    await askScript(cfg, 'release', id, fp, { n });
+    return { outcome: 'unavailable', forwarded: false };
+  }
   if (!claim.forward) {
     const outcome = outcomeOf(claim.status);
     if (outcome === 'conflict') return { outcome, forwarded: false };
@@ -178,16 +213,22 @@ export async function submitWithReceipt(opts: {
   }
   const result = await opts.forward(tagNotes(opts.notes, id));
   if (result === 'failed') {
-    await askScript(cfg, 'release', id, fp);
+    await askScript(cfg, 'release', id, fp, { n });
     return { outcome: 'failed', cookie, forwarded: false };
   }
   return { outcome: await pollStatus(cfg, id, fp), cookie, forwarded: true };
 }
 
-/** The status of the session's own submission, read from its cookie. */
-export async function checkReceipt(cfg: ReceiptConfig, cookieValue: string | undefined): Promise<ReceiptOutcome | 'none'> {
+/** The status of this browser's submission, read from its cookie. `id` is
+ *  the asking tab's receipt ID: another tab's newer booking answers 'none'. */
+export async function checkReceipt(
+  cfg: ReceiptConfig,
+  cookieValue: string | undefined,
+  id?: unknown,
+): Promise<ReceiptOutcome | 'none'> {
   const parsed = parseReceiptCookie(cookieValue);
   if (!parsed || !cfg.url || !cfg.key) return 'none';
+  if (id !== undefined && id !== parsed.id) return 'none';
   const answer = await askScript(cfg, 'status', parsed.id, parsed.fp);
   if (!answer.ok) return 'checking';
   const outcome = outcomeOf(answer.status);
