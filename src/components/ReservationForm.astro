@@ -361,7 +361,14 @@ const messages = isEn
     } else if (outcome === 'not_accepted' || outcome === 'conflict') {
       forgetReceipt();
       showStatus('err', outcome === 'conflict' ? 'conflict' : 'notAccepted');
-    } else showStatus('err', outcome === 'unavailable' ? 'unavailable' : 'failed');
+    } else {
+      if (outcome === 'failed' || outcome === 'unavailable') {
+        // The server is certain nothing was posted: the next submit is a new
+        // request, so edited details or a stuck claim cannot block it.
+        forgetReceipt();
+      }
+      showStatus('err', outcome === 'unavailable' ? 'unavailable' : 'failed');
+    }
     return false;
   }
 
