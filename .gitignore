@@ -17,3 +17,6 @@ __pycache__/
 # Temporary Extractions
 extracted_menu_text.txt
 extract_text.py
+
+# Vercel adapter build output
+.vercel/
