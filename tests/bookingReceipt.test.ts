@@ -6,6 +6,7 @@ import {
   bookingDateError,
   checkReceipt,
   isReceiptId,
+  isStaffedNow,
   newReceiptId,
   parseReceiptCookie,
   receiptFingerprint,
@@ -203,5 +204,19 @@ describe('checking the session receipt', () => {
     assert.equal(await checkReceipt(cfg, `${newReceiptId()}.${VECTOR.fp}`), 'none');
     assert.equal(await checkReceipt(cfg, r.cookie, ID), 'received', 'the tab that made it');
     assert.equal(await checkReceipt(cfg, r.cookie, newReceiptId()), 'none', 'another tab');
+  });
+});
+
+describe('staffed hours', () => {
+  /** An ICT wall-clock instant. */
+  const ict = (h: number, mi = 0) => new Date(Date.UTC(2026, 11, 21, h - 7, mi));
+
+  it('is open from 09:00 to 22:30 ICT, whatever the visitor\'s time zone', () => {
+    assert.equal(isStaffedNow(ict(8, 59)), false);
+    assert.equal(isStaffedNow(ict(9, 0)), true);
+    assert.equal(isStaffedNow(ict(22, 29)), true);
+    assert.equal(isStaffedNow(ict(22, 30)), false);
+    assert.equal(isStaffedNow(ict(3, 0)), false);
+    assert.equal(isStaffedNow(new Date(Date.UTC(2026, 11, 20, 23, 30))), false, '06:30 ICT');
   });
 });

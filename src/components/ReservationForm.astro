@@ -5,6 +5,8 @@
  * card appears only once the booking script confirms it has the request
  * (src/lib/bookingReceipt.ts).
  */
+import { STAFFED_HOURS } from '../lib/bookingReceipt.ts';
+
 interface Props {
   lang?: 'vi' | 'en';
 }
@@ -24,6 +26,8 @@ const messages = isEn
       network: `Could not reach the server. If you do not hear from us within 30 minutes, please call ${hotline}.`,
       invalid: 'Please check the highlighted field.',
       unverified: `Pincho will check table availability and contact you. If you have not heard from us within 2 hours, please call ${hotline}.`,
+      afterHoursReceived: `Pincho has received your reservation request, sent outside our staffed hours (${STAFFED_HOURS}). Please wait: our team will check table availability when they are back on shift at 09:00 and email you a confirmation. Your reservation is only confirmed once you receive it.`,
+      afterHours: `You sent this request outside our staffed hours (${STAFFED_HOURS}). Please wait: Pincho will check table availability when our team is back on shift at 09:00 and contact you. If you have not heard from us by 11:00, please call ${hotline}.`,
     }
   : {
       checking: 'Đã gửi. Đang chờ Pincho xác nhận đã nhận yêu cầu…',
@@ -35,6 +39,8 @@ const messages = isEn
       network: `Không kết nối được máy chủ. Nếu sau 30 phút chưa nhận được phản hồi, vui lòng gọi ${hotline}.`,
       invalid: 'Vui lòng kiểm tra lại ô được đánh dấu.',
       unverified: `Pincho sẽ kiểm tra tình trạng bàn và liên hệ với bạn. Nếu sau 2 giờ chưa nhận được phản hồi, vui lòng gọi ${hotline}.`,
+      afterHoursReceived: `Pincho đã nhận được yêu cầu đặt bàn của bạn, gửi ngoài giờ làm việc (${STAFFED_HOURS}). Vui lòng chờ: nhân viên sẽ kiểm tra tình trạng bàn khi vào ca lúc 09:00 và gửi email xác nhận cho bạn. Đặt bàn chỉ được xác nhận sau khi bạn nhận được email này.`,
+      afterHours: `Bạn gửi yêu cầu ngoài giờ làm việc (${STAFFED_HOURS}). Vui lòng chờ: Pincho sẽ kiểm tra tình trạng bàn khi nhân viên vào ca lúc 09:00 và liên hệ với bạn. Nếu đến 11:00 vẫn chưa nhận được phản hồi, vui lòng gọi ${hotline}.`,
     };
 ---
 
@@ -228,6 +234,7 @@ const messages = isEn
     </div>
 
     <p class="success-unverified" id="success-unverified" hidden>{messages.unverified}</p>
+    <p class="success-after-hours" id="success-after-hours" hidden></p>
     <div class="success-summary" id="success-summary">
       <!-- Dynamically populated via JS -->
     </div>
@@ -240,7 +247,7 @@ const messages = isEn
 </div>
 
 <script>
-  import { newReceiptId } from '../lib/bookingReceipt.ts';
+  import { isStaffedNow, newReceiptId } from '../lib/bookingReceipt.ts';
 
   const wrapper = document.getElementById('reservation-form-wrapper');
   const isEn = wrapper?.dataset.lang === 'en';
@@ -252,6 +259,7 @@ const messages = isEn
   const successCard = document.getElementById('reservation-success');
   const successMsg = document.getElementById('success-msg');
   const successUnverified = document.getElementById('success-unverified');
+  const successAfterHours = document.getElementById('success-after-hours');
   const successSummary = document.getElementById('success-summary');
   const resetButton = document.getElementById('booking-reset');
   const submitBtn = document.getElementById('booking-submit') as HTMLButtonElement | null;
@@ -340,8 +348,14 @@ const messages = isEn
         summaryRow('fas fa-user-friends', isEn ? 'Guests:' : 'Số khách:', get('guests')),
       );
     }
-    if (successMsg) successMsg.hidden = !verified;
-    if (successUnverified) successUnverified.hidden = verified;
+    // Outside staffed hours, one text replaces the time promises above.
+    const afterHours = !isStaffedNow();
+    if (successMsg) successMsg.hidden = afterHours || !verified;
+    if (successUnverified) successUnverified.hidden = afterHours || verified;
+    if (successAfterHours) {
+      successAfterHours.textContent = verified ? messages.afterHoursReceived : messages.afterHours;
+      successAfterHours.hidden = !afterHours;
+    }
     if (statusEl) statusEl.hidden = true;
     if (checkBtn) checkBtn.hidden = true;
     bookingForm.style.display = 'none';
@@ -467,6 +481,7 @@ const messages = isEn
   .reservation-status[hidden],
   .reservation-check-btn[hidden],
   .success-unverified[hidden],
+  .success-after-hours[hidden],
   .success-msg[hidden] {
     display: none;
   }

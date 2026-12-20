@@ -235,6 +235,17 @@ export async function checkReceipt(
   return answer.status === 'unknown' ? 'none' : outcome;
 }
 
+/** Staff process requests between 09:00 and 22:30 ICT, every day. The
+ *  booking scripts' reminders count the same window. */
+export const STAFFED_HOURS = '09:00–22:30';
+
+/** True while staff are on shift (09:00 to 22:30 ICT), whatever the
+ *  visitor's own time zone. */
+export function isStaffedNow(now: Date = new Date()): boolean {
+  const minute = Math.floor((((now.getTime() + 7 * 3600000) % 86400000) + 86400000) % 86400000 / 60000);
+  return minute >= 9 * 60 && minute < 22 * 60 + 30;
+}
+
 /** Today's date in Vietnam (ICT, UTC+7) as YYYY-MM-DD. */
 export function ictToday(now: Date = new Date()): string {
   return new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
