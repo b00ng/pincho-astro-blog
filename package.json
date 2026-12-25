@@ -8,11 +8,19 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview",
-    "astro": "astro"
+    "preview": "wrangler dev --local --port 4321",
+    "astro": "astro",
+    "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "14.1.7",
     "astro": "^7.1.6",
     "shiki": "^4.4.1"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  },
+  "overrides": {
+    "@cloudflare/vite-plugin": "1.72.2"
   }
 }

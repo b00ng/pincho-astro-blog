@@ -1,0 +1,8 @@
+diff --git a/pincho/BookingStandard.js b/pincho/BookingStandard.js
+--- a/pincho/BookingStandard.js
++++ b/pincho/BookingStandard.js
+@@ -554,2 +554,4 @@ function doPost(e) {
+     if (e && e.parameter && e.parameter.receipt) {
++      // A delayed row may still arrive. Only an explicit release permits a retry during receipt retention.
++      RECEIPT.forwardStaleMinutes = Infinity;
+       return jsonResponse_(handleReceiptRequest_(e.postData && e.postData.contents ? JSON.parse(e.postData.contents) : {}));
