@@ -1,9 +1,17 @@
-import { submitWithReceipt } from './bookingReceipt.ts';
+import { submitWithReceipt, type ReceiptOutcome } from './bookingReceipt.ts';
 import { notesWithSpace, parseBooking, postBookingToGoogleForm } from './pinchoBooking.ts';
 import { verifyTurnstile } from './turnstile.ts';
 import { approvedDestination, type BookingConfig } from './receiptConfig.ts';
 
-function reply(status: number, body: object) {
+type BookingReply =
+  | { ok: false; field: string }
+  | { ok: false; code: 'verification_failed' | 'verification_unavailable' }
+  | { ok: true; outcome: ReceiptOutcome };
+
+function reply(status: number, body: BookingReply) {
+  // Only log outcomes chosen by this API, never request data or upstream responses.
+  const outcome = body.ok ? body.outcome : 'code' in body ? body.code : 'invalid';
+  console.info({ event: 'booking', status, outcome });
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 

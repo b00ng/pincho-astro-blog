@@ -234,3 +234,14 @@ it('returns checking with a cookie when slow dependencies use the remaining poll
   assert.equal(slow.calls.length, 3);
   assert.equal(parseReceiptCookie(slow.cookies[0])?.id, booking.receiptId);
 });
+
+it('logs only fixed booking event fields when verification fails', async (t) => {
+  const log = t.mock.method(console, 'info', () => {});
+  const c = client(async () => Response.json({ success: false, 'error-codes': ['invalid-input-response'] }));
+  await c.post(booking);
+  await c.post({ ...booking, email: '' });
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [
+    [{ event: 'booking', status: 403, outcome: 'verification_failed' }],
+    [{ event: 'booking', status: 400, outcome: 'invalid' }],
+  ]);
+});

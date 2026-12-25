@@ -1,16 +1,15 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
-import vercel from '@astrojs/vercel';
+import { defineConfig, sessionDrivers } from 'astro/config';
+import cloudflare from '@astrojs/cloudflare';
 
 // https://astro.build/config
 export default defineConfig({
   site: 'https://pincho.vn',
-  // Pages stay prerendered; only /api/booking and /api/booking-status run on
-  // demand (they opt out with `prerender = false`). Booking logic lives in
-  // src/lib, so a later move to Cloudflare only swaps this adapter.
-  // A booking waits for the script's claim, the Google post and a few status
-  // checks: give the function a minute.
-  adapter: vercel({ maxDuration: 60 }),
+  // Only the two booking endpoints opt out of prerendering.
+  output: 'static',
+  adapter: cloudflare({ imageService: 'compile', prerenderEnvironment: 'node' }),
+  // Receipts use their own cookie. Astro sessions would provision an unused KV namespace.
+  session: { driver: sessionDrivers.null() },
   i18n: {
     defaultLocale: 'vi',
     locales: ['vi', 'en'],

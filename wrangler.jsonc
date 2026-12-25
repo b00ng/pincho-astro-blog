@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "pincho-vn-local",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
+  "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "env": {
+    "staging": {
+      "name": "pincho-vn-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": { "BOOKING_ENVIRONMENT": "staging" },
+      "secrets": {
+        "required": [
+          "BOOKING_HOSTNAME", "BOOKING_FORM_URL", "BOOKING_STAGING_FIELDS", "BOOKING_RECEIPT_URL",
+          "BOOKING_RECEIPT_KEY", "BOOKING_DESTINATION_SHA256", "TURNSTILE_SECRET_KEY"
+        ]
+      }
+    },
+    "production": {
+      "name": "pincho-vn",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "BOOKING_ENVIRONMENT": "production" },
+      "secrets": {
+        "required": [
+          "BOOKING_HOSTNAME", "BOOKING_FORM_URL", "BOOKING_RECEIPT_URL",
+          "BOOKING_RECEIPT_KEY", "BOOKING_DESTINATION_SHA256", "TURNSTILE_SECRET_KEY"
+        ]
+      }
+    }
+  }
+}

@@ -9,8 +9,10 @@ export const prerender = false;
 // `id` is the asking tab's receipt ID: another tab's newer booking answers 'none'.
 export const GET: APIRoute = async ({ cookies, url }) => {
   const destination = await approvedDestination(receiptConfig(getSecret), url.hostname);
+  const outcome = await checkReceipt(destination ?? {}, cookies.get(RECEIPT_COOKIE)?.value, url.searchParams.get('id') ?? '');
+  console.info({ event: 'booking-status', outcome });
   return Response.json(
-    { outcome: await checkReceipt(destination ?? {}, cookies.get(RECEIPT_COOKIE)?.value, url.searchParams.get('id') ?? '') },
+    { outcome },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 };

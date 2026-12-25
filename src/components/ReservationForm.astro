@@ -9,7 +9,7 @@ import { STAFFED_HOURS } from '../lib/bookingReceipt.ts';
 import { isTestKey } from '../lib/turnstile.ts';
 
 const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY?.trim();
-const localTestBuild = process.env.BOOKING_TEST_BUILD === '1' && !process.env.VERCEL;
+const localTestBuild = process.env.BOOKING_TEST_BUILD === '1' && !process.env.CLOUDFLARE_ENV;
 if (import.meta.env.PROD && (!siteKey || (isTestKey(siteKey) && !localTestBuild))) {
   throw new Error('Set a Pincho PUBLIC_TURNSTILE_SITE_KEY before publishing.');
 }
