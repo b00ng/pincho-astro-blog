@@ -1,0 +1,55 @@
+import { submitWithReceipt } from './bookingReceipt.ts';
+import { notesWithSpace, parseBooking, postBookingToGoogleForm } from './pinchoBooking.ts';
+import { verifyTurnstile } from './turnstile.ts';
+import { approvedDestination, type BookingConfig } from './receiptConfig.ts';
+
+function reply(status: number, body: object) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+export async function handleBooking(
+  request: Request,
+  config: BookingConfig,
+  setCookie: (value: string) => void,
+  fetchImpl: typeof fetch = fetch,
+  sleep?: (ms: number) => Promise<void>,
+): Promise<Response> {
+  const deadline = Date.now() + 50_000;
+  const unavailable = () => reply(503, { ok: false, code: 'verification_unavailable' });
+  let body: unknown;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    body = await Promise.race([
+      request.json(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Request timed out')), deadline - Date.now());
+      }),
+    ]);
+  } catch {
+    return reply(400, { ok: false, field: 'body' });
+  } finally {
+    clearTimeout(timer);
+  }
+  const parsed = parseBooking(body);
+  if (!parsed.ok) return reply(400, { ok: false, field: parsed.field });
+
+  const destination = await approvedDestination(config, new URL(request.url).hostname);
+  if (!destination) return unavailable();
+  const { hostname, formUrl, url, key } = destination;
+  const token = (body as Record<string, unknown>).cfTurnstileResponse;
+  const verification = await verifyTurnstile(token, config.secret, hostname, fetchImpl, deadline - Date.now());
+  if (verification === 'rejected') return reply(403, { ok: false, code: 'verification_failed' });
+  if (verification !== 'verified') return unavailable();
+
+  const { booking } = parsed;
+  const result = await submitWithReceipt({
+    cfg: { url, key, fetchImpl, sleep, deadline },
+    id: booking.receiptId,
+    email: booking.email,
+    details: [booking.date, booking.time, booking.guests, booking.space, booking.name, booking.phone].join('|'),
+    notes: notesWithSpace(booking),
+    forward: (notes) => postBookingToGoogleForm(booking, notes, fetchImpl, formUrl, deadline - Date.now(), destination.fields),
+  });
+  if (result.cookie) setCookie(result.cookie);
+  return reply(200, { ok: true, outcome: result.outcome });
+}

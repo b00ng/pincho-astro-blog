@@ -82,20 +82,22 @@ export function notesWithSpace(booking: PinchoBooking): string {
 }
 
 /** The Google Form fields. Date and time are split as the form requires. */
-export function googleFormBody(booking: PinchoBooking, notes: string): URLSearchParams {
+export function googleFormBody(booking: PinchoBooking, notes: string, fields?: readonly string[]): URLSearchParams {
+  const [date, time, name, email, phone, guests, note] = fields ??
+    ['410880708', '1144860985', '1791338729', '786937168', '396243041', '1567868327', '404132406'];
   const [year, month, day] = booking.date.split('-');
   const [hour, minute] = booking.time.split(':');
   return new URLSearchParams({
-    'entry.410880708_year': String(Number(year)),
-    'entry.410880708_month': String(Number(month)),
-    'entry.410880708_day': String(Number(day)),
-    'entry.1144860985_hour': String(Number(hour)),
-    'entry.1144860985_minute': String(Number(minute)),
-    'entry.1791338729': booking.name,
-    'entry.786937168': booking.email,
-    'entry.396243041': booking.phone,
-    'entry.1567868327': booking.guests,
-    'entry.404132406': notes,
+    [`entry.${date}_year`]: String(Number(year)),
+    [`entry.${date}_month`]: String(Number(month)),
+    [`entry.${date}_day`]: String(Number(day)),
+    [`entry.${time}_hour`]: String(Number(hour)),
+    [`entry.${time}_minute`]: String(Number(minute)),
+    [`entry.${name}`]: booking.name,
+    [`entry.${email}`]: booking.email,
+    [`entry.${phone}`]: booking.phone,
+    [`entry.${guests}`]: booking.guests,
+    [`entry.${note}`]: notes,
   });
 }
 
@@ -105,14 +107,19 @@ export async function postBookingToGoogleForm(
   booking: PinchoBooking,
   notes: string,
   fetchImpl: typeof fetch = fetch,
+  formUrl = GOOGLE_FORM_URL,
+  timeoutMs = 15000,
+  fields?: readonly string[],
 ): Promise<ForwardResult> {
+  if (timeoutMs <= 0) return 'failed';
   let res: Response;
   try {
-    res = await fetchImpl(GOOGLE_FORM_URL, {
+    res = await fetchImpl(formUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: googleFormBody(booking, notes),
-      signal: AbortSignal.timeout(15000),
+      body: googleFormBody(booking, notes, formUrl === GOOGLE_FORM_URL ? undefined : fields),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(Math.min(15000, timeoutMs)),
     });
   } catch {
     return 'uncertain';

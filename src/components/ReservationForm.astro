@@ -6,6 +6,13 @@
  * (src/lib/bookingReceipt.ts).
  */
 import { STAFFED_HOURS } from '../lib/bookingReceipt.ts';
+import { isTestKey } from '../lib/turnstile.ts';
+
+const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY?.trim();
+const localTestBuild = process.env.BOOKING_TEST_BUILD === '1' && !process.env.VERCEL;
+if (import.meta.env.PROD && (!siteKey || (isTestKey(siteKey) && !localTestBuild))) {
+  throw new Error('Set a Pincho PUBLIC_TURNSTILE_SITE_KEY before publishing.');
+}
 
 interface Props {
   lang?: 'vi' | 'en';
@@ -17,6 +24,10 @@ const isEn = lang === 'en';
 const hotline = '0949.022.882';
 const messages = isEn
   ? {
+      challengeLoading: 'Loading verification…',
+      challengeExpired: 'Verification expired. Getting a new challenge…',
+      challengeRejected: `Verification failed. Please verify again and resubmit, or call ${hotline}.`,
+      challengeUnavailable: `Verification is unavailable. Please retry or call ${hotline}.`,
       checking: 'Sent. Waiting for Pincho to confirm it has your request…',
       checkingLong: `We could not yet confirm that Pincho has your request. Please do not send it again: press "Check again" in a few minutes or call ${hotline}.`,
       notAccepted: `Pincho did not receive a valid request. Please check your email and phone number and send again, or call ${hotline}.`,
@@ -30,6 +41,10 @@ const messages = isEn
       afterHours: `You sent this request outside our staffed hours (${STAFFED_HOURS}). Please wait: Pincho will check table availability when our team is back on shift at 09:00 and contact you. If you have not heard from us by 11:00, please call ${hotline}.`,
     }
   : {
+      challengeLoading: 'Đang tải bước xác minh…',
+      challengeExpired: 'Xác minh đã hết hạn. Đang tải lại…',
+      challengeRejected: `Xác minh không thành công. Vui lòng xác minh và gửi lại hoặc gọi ${hotline}.`,
+      challengeUnavailable: `Hiện không thể xác minh. Vui lòng thử lại hoặc gọi ${hotline}.`,
       checking: 'Đã gửi. Đang chờ Pincho xác nhận đã nhận yêu cầu…',
       checkingLong: `Chưa xác nhận được Pincho đã nhận yêu cầu. Vui lòng không gửi lại: bấm "Kiểm tra lại" sau ít phút hoặc gọi ${hotline}.`,
       notAccepted: `Pincho chưa nhận được yêu cầu hợp lệ. Vui lòng kiểm tra email và số điện thoại rồi gửi lại, hoặc gọi ${hotline}.`,
@@ -194,12 +209,19 @@ const messages = isEn
       ></textarea>
     </div>
 
+    <div id="booking-challenge" lang={lang} data-sitekey={siteKey}></div>
+    <p class="reservation-status" id="booking-challenge-status" role="status">{messages.challengeLoading}</p>
+    <button type="button" class="btn btn--outline reservation-check-btn" id="booking-challenge-retry" hidden>
+      {isEn ? 'Retry verification' : 'Xác minh lại'}
+    </button>
+    <noscript><p>{messages.challengeUnavailable}</p></noscript>
+
     <!-- Submit Button -->
     <p class="reservation-status" id="booking-status" role="status" aria-live="polite" hidden></p>
     <button type="button" class="btn btn--outline reservation-check-btn" id="booking-check" hidden>
       {isEn ? 'Check again' : 'Kiểm tra lại'}
     </button>
-    <button type="submit" class="btn btn--primary reservation-submit-btn" id="booking-submit">
+    <button type="submit" class="btn btn--primary reservation-submit-btn" id="booking-submit" disabled>
       <span class="submit-text"><i class="fas fa-paper-plane" style="margin-right: 8px;"></i> {isEn ? 'Book Table Now' : 'Đặt Bàn Ngay'}</span>
       <span class="submit-spinner" style="display: none;"><i class="fas fa-spinner fa-spin"></i> {isEn ? 'Submitting...' : 'Đang gửi...'}</span>
     </button>
@@ -247,7 +269,8 @@ const messages = isEn
 </div>
 
 <script>
-  import { isStaffedNow, newReceiptId } from '../lib/bookingReceipt.ts';
+  import { bookingChallenge } from '../lib/bookingChallenge.ts';
+  import { isReceiptId, isStaffedNow, newReceiptId } from '../lib/bookingReceipt.ts';
 
   const wrapper = document.getElementById('reservation-form-wrapper');
   const isEn = wrapper?.dataset.lang === 'en';
@@ -275,39 +298,44 @@ const messages = isEn
   }
   resetDate();
 
-  // One receipt ID per form fill, resent on every retry so the booking is
-  // posted to the restaurant at most once.
+  // Store only the outstanding ID, before sending. Even a reload can lose a reply.
   const RECEIPT_STORE = 'pincho_booking_receipt_id';
-  let memoryId = '';
-  function receiptId(): string {
-    try {
-      let id = sessionStorage.getItem(RECEIPT_STORE) ?? '';
-      if (!id) {
-        id = newReceiptId();
-        sessionStorage.setItem(RECEIPT_STORE, id);
-      }
-      return id;
-    } catch {
-      memoryId ||= newReceiptId();
-      return memoryId;
-    }
+  let pendingId = '';
+  // A status check can finish after the form has been edited. Keep summary fields in memory only.
+  let submitted: Record<string, string> | undefined;
+  try {
+    const stored = sessionStorage.getItem(RECEIPT_STORE);
+    if (isReceiptId(stored)) pendingId = stored;
+  } catch {
+    /* Keep the ID in memory when storage is unavailable. */
   }
-  function forgetReceipt() {
-    memoryId = '';
+
+  function setPending(id: string) {
+    pendingId = id;
+    if (!id) submitted = undefined;
     try {
-      sessionStorage.removeItem(RECEIPT_STORE);
+      if (id) sessionStorage.setItem(RECEIPT_STORE, id);
+      else sessionStorage.removeItem(RECEIPT_STORE);
     } catch {
-      /* storage unavailable */
+      /* The in-memory ID still protects retries in this page. */
     }
   }
 
+  let submitting = false;
+  let verified = false;
+  const resetChallenge = bookingChallenge(document.getElementById('booking-challenge')!, messages, (ready) => {
+    verified = ready;
+    if (submitBtn) submitBtn.disabled = submitting || !verified;
+  });
+
   function setBusy(busy: boolean) {
+    submitting = busy;
     if (!submitBtn) return;
     const textSpan = submitBtn.querySelector<HTMLElement>('.submit-text');
     const spinnerSpan = submitBtn.querySelector<HTMLElement>('.submit-spinner');
     if (textSpan) textSpan.style.display = busy ? 'none' : 'inline-block';
     if (spinnerSpan) spinnerSpan.style.display = busy ? 'inline-block' : 'none';
-    submitBtn.disabled = busy;
+    submitBtn.disabled = busy || !verified;
   }
 
   function showStatus(kind: 'ok' | 'err', key: string) {
@@ -315,6 +343,11 @@ const messages = isEn
     statusEl.hidden = false;
     statusEl.dataset.kind = kind;
     statusEl.textContent = messages[key] ?? messages.failed ?? '';
+  }
+
+  if (pendingId && checkBtn) {
+    showStatus('err', 'checkingLong');
+    checkBtn.hidden = false;
   }
 
   function summaryRow(icon: string, label: string, value: string): HTMLElement {
@@ -332,20 +365,20 @@ const messages = isEn
 
   function showSuccess(verified: boolean) {
     if (!bookingForm || !wrapper || !successCard) return;
-    forgetReceipt();
-    const data = new FormData(bookingForm);
-    const get = (k: string) => String(data.get(k) ?? '');
-    if (successSummary) {
-      const date = get('date');
+    const summary = submitted;
+    setPending('');
+    if (successSummary) successSummary.hidden = !summary;
+    if (successSummary && summary) {
+      const date = summary.date;
       const formattedDate = date
         ? new Date(`${date}T00:00:00`).toLocaleDateString(isEn ? 'en-US' : 'vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
         : '';
       successSummary.replaceChildren(
-        summaryRow('far fa-user', isEn ? 'Customer:' : 'Khách hàng:', get('name')),
-        summaryRow('fas fa-phone-alt', isEn ? 'Phone:' : 'Số điện thoại:', get('phone')),
+        summaryRow('far fa-user', isEn ? 'Customer:' : 'Khách hàng:', summary.name),
+        summaryRow('fas fa-phone-alt', isEn ? 'Phone:' : 'Số điện thoại:', summary.phone),
         summaryRow('far fa-calendar-alt', isEn ? 'Date:' : 'Ngày đặt:', formattedDate),
-        summaryRow('far fa-clock', isEn ? 'Time:' : 'Giờ đón:', get('time')),
-        summaryRow('fas fa-user-friends', isEn ? 'Guests:' : 'Số khách:', get('guests')),
+        summaryRow('far fa-clock', isEn ? 'Time:' : 'Giờ đón:', summary.time),
+        summaryRow('fas fa-user-friends', isEn ? 'Guests:' : 'Số khách:', summary.guests),
       );
     }
     // Outside staffed hours, one text replaces the time promises above.
@@ -366,37 +399,56 @@ const messages = isEn
   }
 
   /** Shows the outcome; returns true when the status should be polled. */
-  function handleOutcome(outcome: string): boolean {
-    if (outcome === 'received') showSuccess(true);
-    else if (outcome === 'unverified') showSuccess(false);
-    else if (outcome === 'checking') {
+  function handleOutcome(outcome: string, hadPending = false): boolean {
+    if (outcome === 'received' || outcome === 'unverified') {
+      showSuccess(outcome === 'received');
+      return false;
+    }
+    if (outcome === 'checking') {
       showStatus('ok', 'checking');
       return true;
-    } else if (outcome === 'not_accepted' || outcome === 'conflict') {
-      forgetReceipt();
-      showStatus('err', outcome === 'conflict' ? 'conflict' : 'notAccepted');
-    } else {
-      if (outcome === 'failed' || outcome === 'unavailable') {
-        // The server is certain nothing was posted: the next submit is a new
-        // request, so edited details or a stuck claim cannot block it.
-        forgetReceipt();
-      }
-      showStatus('err', outcome === 'unavailable' ? 'unavailable' : 'failed');
+    }
+
+    const refused = outcome === 'unavailable' || outcome === 'failed' || outcome === 'conflict';
+    if (hadPending && refused) {
+      // A refusal on this attempt cannot rule out an earlier successful post.
+      showStatus('err', outcome === 'conflict' ? 'conflict' : 'checkingLong');
+      if (checkBtn) checkBtn.hidden = false;
+      return false;
+    }
+
+    if (refused || outcome === 'not_accepted') setPending('');
+    switch (outcome) {
+      case 'not_accepted':
+        showStatus('err', 'notAccepted');
+        break;
+      case 'conflict':
+      case 'unavailable':
+        showStatus('err', outcome);
+        break;
+      default:
+        showStatus('err', 'failed');
     }
     return false;
   }
 
-  async function fetchStatus(): Promise<string> {
-    const res = await fetch(`/api/booking-status?id=${encodeURIComponent(receiptId())}`, { cache: 'no-store' });
+  async function fetchStatus(timeoutMs = 15000): Promise<string> {
+    const res = await fetch(`/api/booking-status?id=${encodeURIComponent(pendingId)}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     return ((await res.json()) as { outcome?: string }).outcome ?? 'checking';
   }
 
   /** Asks for this browser's receipt for about a minute. */
-  async function pollReceipt(rounds = 20) {
-    for (let i = 0; i < rounds; i++) {
+  async function pollReceipt() {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() + 3000 < deadline) {
       await new Promise((r) => setTimeout(r, 3000));
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
       try {
-        const outcome = await fetchStatus();
+        const outcome = await fetchStatus(Math.min(15000, remaining));
         if (outcome !== 'checking' && outcome !== 'none') {
           handleOutcome(outcome);
           return;
@@ -412,40 +464,67 @@ const messages = isEn
 
   bookingForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!bookingForm.reportValidity()) return;
+    if (submitting || checkBtn?.disabled || !verified || !bookingForm.reportValidity()) return;
     setBusy(true);
     if (checkBtn) checkBtn.hidden = true;
     if (statusEl) statusEl.hidden = true;
-    const payload = { ...Object.fromEntries(new FormData(bookingForm)), receiptId: receiptId() };
+    const hadPending = !!pendingId;
+    const fields = new FormData(bookingForm);
+    if (!hadPending) {
+      setPending(newReceiptId());
+      submitted = Object.fromEntries(['name', 'phone', 'date', 'time', 'guests'].map(
+        key => [key, String(fields.get(key) ?? '')],
+      ));
+    } else if (submitted && Object.entries(submitted).some(([key, value]) => fields.get(key) !== value)) {
+      // A lost reply leaves it unclear which version the restaurant received.
+      submitted = undefined;
+    }
+    const payload = { ...Object.fromEntries(fields), receiptId: pendingId };
+    resetChallenge();
     try {
       const res = await fetch('/api/booking', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(55000),
       });
       const data = (await res.json()) as { ok?: boolean; outcome?: string; field?: string };
       if (!data.ok) {
-        showStatus('err', 'invalid');
-        const field = data.field ? bookingForm.querySelector<HTMLElement>(`[name="${data.field}"]`) : null;
-        field?.focus();
+        const challengeFailed = res.status === 403 || res.status === 503;
+        const invalidField = res.status === 400 ? data.field : undefined;
+        if (!challengeFailed && !invalidField) throw new Error('Unexpected booking response');
+        if (!hadPending) setPending('');
+        else if (checkBtn) checkBtn.hidden = false;
+        if (invalidField) {
+          showStatus('err', 'invalid');
+          bookingForm.querySelector<HTMLElement>(`[name="${invalidField}"]`)?.focus();
+        } else {
+          showStatus('err', res.status === 403 ? 'challengeRejected' : 'challengeUnavailable');
+        }
         return;
       }
-      if (handleOutcome(data.outcome ?? 'failed')) await pollReceipt();
+      if (!data.outcome) throw new Error('Missing booking outcome');
+      if (handleOutcome(data.outcome, hadPending)) await pollReceipt();
     } catch {
       // The request may have reached the server: keep the same receipt ID so
       // a retry cannot post the booking twice.
       showStatus('err', 'network');
+      if (checkBtn) checkBtn.hidden = false;
     } finally {
       setBusy(false);
     }
   });
 
   checkBtn?.addEventListener('click', async () => {
+    if (submitting || !pendingId) return;
     checkBtn.disabled = true;
     try {
       const outcome = await fetchStatus();
       if (outcome === 'checking' || outcome === 'none') showStatus('err', 'checkingLong');
-      else handleOutcome(outcome);
+      else {
+        checkBtn.hidden = true;
+        handleOutcome(outcome);
+      }
     } catch {
       showStatus('err', 'network');
     } finally {
@@ -455,9 +534,10 @@ const messages = isEn
 
   resetButton?.addEventListener('click', () => {
     if (!bookingForm || !wrapper || !successCard) return;
-    forgetReceipt();
+    setPending('');
     bookingForm.reset();
     bookingForm.style.display = 'block';
+    resetChallenge();
     const cardHeader = wrapper.querySelector<HTMLElement>('.reservation-card__header');
     if (cardHeader) cardHeader.style.display = 'block';
     successCard.style.display = 'none';
@@ -480,6 +560,7 @@ const messages = isEn
 
   .reservation-status[hidden],
   .reservation-check-btn[hidden],
+  .success-summary[hidden],
   .success-unverified[hidden],
   .success-after-hours[hidden],
   .success-msg[hidden] {

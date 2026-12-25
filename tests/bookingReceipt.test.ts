@@ -220,3 +220,49 @@ describe('staffed hours', () => {
     assert.equal(isStaffedNow(new Date(Date.UTC(2026, 11, 20, 23, 30))), false, '06:30 ICT');
   });
 });
+
+it('requires an explicit, consistent forwarding grant and keeps diagnostics local', async (t) => {
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => warnings.push(args.join(' ')));
+  for (const reply of [
+    null, [], {}, { ok: true, status: 'forwarding' },
+    { ok: true, status: 'forwarding', forward: 'false' },
+    { ok: true, status: 'forwarding', forward: 1 },
+    { ok: 'true', status: 'forwarding', forward: true },
+    { ok: true, status: 'received', forward: true },
+    { ok: true, status: 'conflict', forward: true },
+    { ok: true, status: 'unrecognized', forward: false },
+    { ok: true, status: 'forwarding', forward: true, error: 'private' },
+    { ok: false, error: 'private', forward: true },
+  ]) {
+    cfg.fetchImpl = async () => Response.json(reply);
+    const r = await submit(forwardWith('ok'));
+    assert.deepEqual(r, { outcome: 'unavailable', forwarded: false });
+  }
+  assert.equal(posted.length, 0);
+  assert.ok(warnings.some(line => line.includes('invalid_response')));
+  assert.ok(warnings.some(line => line.includes('refused')));
+  assert.ok(warnings.every(line => !line.includes('private')));
+});
+
+it('never confirms a malformed status or accepts a forwarding grant during status checks', async () => {
+  for (const reply of [null, { ok: true, status: 'received', forward: true }, { ok: 1, status: 'received' }]) {
+    cfg.fetchImpl = async () => Response.json(reply);
+    assert.equal(await checkReceipt(cfg, `${ID}.${VECTOR.fp}`, ID), 'checking');
+  }
+});
+
+it('stops before claim or release when the POST budget is exhausted', async () => {
+  cfg.deadline = Date.now() - 1;
+  assert.equal((await submit(forwardWith('ok'))).outcome, 'unavailable');
+  assert.deepEqual(script.calls, []);
+  assert.equal(posted.length, 0);
+
+  cfg.deadline = Date.now() + 5000;
+  const result = await submit(async () => {
+    cfg.deadline = Date.now() - 1;
+    return 'failed';
+  });
+  assert.equal(result.outcome, 'failed');
+  assert.deepEqual(script.calls, ['claim']);
+});

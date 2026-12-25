@@ -1,6 +1,5 @@
 /**
- * Verified booking receipts. The same file ships in the SENTE, PINCHO and
- * Salmonoid websites; keep the copies identical.
+ * Verified Pincho booking receipts. Keep the shared Apps Script wire format.
  *
  * A guest sees "received" only after the restaurant's booking script has
  * matched their Google Form row. The browser makes one receipt ID per form
@@ -59,6 +58,8 @@ export interface ReceiptConfig {
   polls?: number;
   pollMs?: number;
   timeoutMs?: number;
+  /** Absolute POST deadline, in milliseconds since the epoch. */
+  deadline?: number;
 }
 
 /** The result of posting the Google Form. */
@@ -112,46 +113,53 @@ export function parseReceiptCookie(value: string | undefined): { id: string; fp:
   return isReceiptId(id) && FP_PATTERN.test(fp ?? '') ? { id, fp } : null;
 }
 
-interface ScriptAnswer {
-  ok: boolean;
-  status?: string;
-  forward?: boolean;
-  error?: string;
-}
+const SCRIPT_STATUSES = ['forwarding', 'received', 'not_accepted', 'mismatch', 'reserved', 'conflict', 'unknown'];
+
+type ScriptAnswer = { ok: false } | { ok: true; status: string; forward: boolean };
 
 async function askScript(
   cfg: ReceiptConfig,
-  action: string,
+  action: 'claim' | 'release' | 'status',
   id: string,
   fp: string,
   extra: { n?: string; dh?: string } = {},
 ): Promise<ScriptAnswer> {
-  let answer: ScriptAnswer;
+  const timeout = Math.min(cfg.timeoutMs ?? SCRIPT_TIMEOUT_MS, (cfg.deadline ?? Infinity) - Date.now());
+  if (timeout <= 0) return { ok: false };
   try {
     const res = await (cfg.fetchImpl ?? fetch)(`${cfg.url}${cfg.url!.includes('?') ? '&' : '?'}receipt=1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key: cfg.key, action, id, fp, ...extra }),
       redirect: 'follow',
-      signal: AbortSignal.timeout(cfg.timeoutMs ?? SCRIPT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeout),
     });
-    answer = res.ok ? ((await res.json()) as ScriptAnswer) : { ok: false, error: `http_${res.status}` };
+    if (!res.ok) {
+      console.warn('[booking-receipt]', action, 'http_error');
+      return { ok: false };
+    }
+    const data = await res.json() as Record<string, unknown> | null;
+    if (data?.ok === false) {
+      if (data.error !== 'busy') console.warn('[booking-receipt]', action, 'refused');
+      return { ok: false };
+    }
+    if (data?.ok !== true || typeof data.status !== 'string' || !SCRIPT_STATUSES.includes(data.status) ||
+        typeof data.forward !== 'boolean' || data.error !== undefined ||
+        (data.forward && (action !== 'claim' || data.status !== 'forwarding'))) {
+      console.warn('[booking-receipt]', action, 'invalid_response');
+      return { ok: false };
+    }
+    return { ok: true, status: data.status, forward: data.forward };
   } catch {
-    answer = { ok: false, error: 'network' };
+    return { ok: false };
   }
-  // A refused key or a missing script version blocks every booking: say so
-  // in the server log, without guest details.
-  if (!answer.ok && answer.error !== 'busy' && answer.error !== 'network') {
-    console.warn(`[booking-receipt] the booking script refused ${action}: ${answer.error}`);
-  }
-  return answer;
 }
 
 function outcomeOf(status: string | undefined): ReceiptOutcome {
   if (status === 'received') return 'received';
   if (status === 'not_accepted' || status === 'mismatch') return 'not_accepted';
   if (status === 'conflict') return 'conflict';
-  // Released, or forwarded long ago with no row: nothing is on its way.
+  // Pincho's receipt endpoint must reserve this status for an explicit release.
   if (status === 'reserved') return 'failed';
   return 'checking';
 }
@@ -159,7 +167,9 @@ function outcomeOf(status: string | undefined): ReceiptOutcome {
 async function pollStatus(cfg: ReceiptConfig, id: string, fp: string): Promise<ReceiptOutcome> {
   const sleep = cfg.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   for (let i = 0; i < (cfg.polls ?? 3); i++) {
-    await sleep(cfg.pollMs ?? 2000);
+    const delay = cfg.pollMs ?? 2000;
+    if (cfg.deadline !== undefined && Date.now() + delay >= cfg.deadline) break;
+    await sleep(delay);
     const answer = await askScript(cfg, 'status', id, fp);
     if (!answer.ok) continue;
     const outcome = outcomeOf(answer.status);

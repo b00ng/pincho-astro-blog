@@ -79,3 +79,16 @@ describe('the Google Form post', () => {
     assert.equal(await postBookingToGoogleForm(b, '', offline), 'uncertain');
   });
 });
+
+it('uses the server-selected Google Form with the original fields and no redirect replay', async () => {
+  const isolated = 'https://docs.google.com/forms/d/e/isolated/formResponse';
+  const sent: unknown[] = [];
+  const send: typeof fetch = async (url, init) => {
+    sent.push([url, String(init?.body), init?.redirect]);
+    return new Response(null, { status: 307 });
+  };
+  const guest = booking();
+  assert.equal(await postBookingToGoogleForm(guest, 'tag', send, isolated), 'uncertain');
+  assert.equal(await postBookingToGoogleForm(guest, 'tag', send, isolated, 0), 'failed');
+  assert.deepEqual(sent, [[isolated, String(googleFormBody(guest, 'tag')), 'manual']]);
+});
