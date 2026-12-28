@@ -1,3 +1,4 @@
+import { formatBlackoutMessage, getBlackoutDates, matchBlackout } from './bookingAvailability.ts';
 import { submitWithReceipt, type ReceiptOutcome } from './bookingReceipt.ts';
 import { notesWithSpace, parseBooking, postBookingToGoogleForm } from './pinchoBooking.ts';
 import { verifyTurnstile } from './turnstile.ts';
@@ -6,6 +7,7 @@ import { approvedDestination, type BookingConfig } from './receiptConfig.ts';
 type BookingReply =
   | { ok: false; field: string }
   | { ok: false; code: 'verification_failed' | 'verification_unavailable' }
+  | { ok: false; code: 'date_unavailable'; type: 'closed' | 'full'; field: 'date'; message: string }
   | { ok: true; outcome: ReceiptOutcome };
 
 function reply(status: number, body: BookingReply) {
@@ -13,6 +15,14 @@ function reply(status: number, body: BookingReply) {
   const outcome = body.ok ? body.outcome : 'code' in body ? body.code : 'invalid';
   console.info({ event: 'booking', status, outcome });
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+// An unapproved destination never receives the key; the form then warns about nothing.
+export async function handleAvailability(url: URL, config: BookingConfig, fetchImpl: typeof fetch = fetch) {
+  const target = await approvedDestination(config, url.hostname);
+  if (!target) return Response.json({ ok: false }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  const dates = await getBlackoutDates({ url: target.url, key: target.key, fetchImpl });
+  return Response.json({ ok: true, dates }, { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=60' } });
 }
 
 export async function handleBooking(
@@ -50,6 +60,15 @@ export async function handleBooking(
   if (verification !== 'verified') return unavailable();
 
   const { booking } = parsed;
+  // Staff can close a date after the page loaded. Nothing has been claimed or posted yet.
+  const blocked = matchBlackout(
+    await getBlackoutDates({ url, key, fetchImpl, timeoutMs: deadline - Date.now() }), booking.date, booking.time);
+  if (blocked) {
+    return reply(409, {
+      ok: false, code: 'date_unavailable', type: blocked.type ?? 'full', field: 'date',
+      message: formatBlackoutMessage(blocked, (body as Record<string, unknown>).lang === 'en' ? 'en' : 'vi'),
+    });
+  }
   const result = await submitWithReceipt({
     cfg: { url, key, fetchImpl, sleep, deadline },
     id: booking.receiptId,

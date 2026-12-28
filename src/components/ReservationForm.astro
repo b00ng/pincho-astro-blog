@@ -115,6 +115,8 @@ const messages = isEn
       </div>
     </div>
 
+    <p class="reservation-status" id="booking-date-status" role="status" aria-live="polite" data-kind="err" hidden></p>
+
     <!-- Name & Email Row -->
     <div class="form-row">
       <div class="form-group">
@@ -269,6 +271,7 @@ const messages = isEn
 </div>
 
 <script>
+  import { formatBlackoutMessage, matchBlackout, shiftBlackout, type BlackoutDate } from '../lib/bookingAvailability.ts';
   import { bookingChallenge } from '../lib/bookingChallenge.ts';
   import { isReceiptId, isStaffedNow, newReceiptId } from '../lib/bookingReceipt.ts';
 
@@ -277,6 +280,8 @@ const messages = isEn
   const messages: Record<string, string> = JSON.parse(wrapper?.dataset.messages ?? '{}');
   const bookingForm = document.getElementById('booking-form') as HTMLFormElement | null;
   const dateInput = document.getElementById('booking-date') as HTMLInputElement | null;
+  const timeSelect = document.getElementById('booking-time') as HTMLSelectElement | null;
+  const dateStatus = document.getElementById('booking-date-status');
   const statusEl = document.getElementById('booking-status');
   const checkBtn = document.getElementById('booking-check') as HTMLButtonElement | null;
   const successCard = document.getElementById('reservation-success');
@@ -323,10 +328,49 @@ const messages = isEn
 
   let submitting = false;
   let verified = false;
+  let dateBlocked = false;
+  const syncSubmit = () => {
+    if (submitBtn) submitBtn.disabled = submitting || !verified || dateBlocked;
+  };
   const resetChallenge = bookingChallenge(document.getElementById('booking-challenge')!, messages, (ready) => {
     verified = ready;
-    if (submitBtn) submitBtn.disabled = submitting || !verified;
+    syncSubmit();
   });
+
+  // Closed and fully booked dates. Without an answer the form works as usual:
+  // the server checks the date again before it sends anything.
+  let blackoutDates: BlackoutDate[] = [];
+  function checkDate() {
+    if (!dateInput || !dateStatus) return;
+    const blocked = matchBlackout(blackoutDates, dateInput.value, timeSelect?.value);
+    const entry = blocked ?? shiftBlackout(blackoutDates, dateInput.value);
+    dateBlocked = !!blocked;
+    dateStatus.hidden = !entry;
+    dateStatus.dataset.kind = blocked ? 'err' : 'ok';
+    dateStatus.textContent = entry ? formatBlackoutMessage(entry, isEn ? 'en' : 'vi') : '';
+    syncSubmit();
+  }
+  async function loadBlackoutDates(cache: RequestCache = 'default') {
+    try {
+      const res = await fetch('/api/booking-availability', { cache, signal: AbortSignal.timeout(15000) });
+      const data = (await res.json()) as { ok?: boolean; dates?: BlackoutDate[] };
+      if (data.ok && Array.isArray(data.dates)) blackoutDates = data.dates;
+      checkDate();
+    } catch {
+      /* Keep the dates already known. */
+    }
+  }
+  // A refusal by the server is about the old choice only.
+  let dateRefused = false;
+  function chooseDate() {
+    if (dateRefused && !pendingId && statusEl) statusEl.hidden = true;
+    dateRefused = false;
+    checkDate();
+  }
+  dateInput?.addEventListener('input', chooseDate);
+  dateInput?.addEventListener('change', chooseDate);
+  timeSelect?.addEventListener('change', chooseDate);
+  void loadBlackoutDates();
 
   function setBusy(busy: boolean) {
     submitting = busy;
@@ -335,7 +379,7 @@ const messages = isEn
     const spinnerSpan = submitBtn.querySelector<HTMLElement>('.submit-spinner');
     if (textSpan) textSpan.style.display = busy ? 'none' : 'inline-block';
     if (spinnerSpan) spinnerSpan.style.display = busy ? 'inline-block' : 'none';
-    submitBtn.disabled = busy || !verified;
+    syncSubmit();
   }
 
   function showStatus(kind: 'ok' | 'err', key: string) {
@@ -464,7 +508,7 @@ const messages = isEn
 
   bookingForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (submitting || checkBtn?.disabled || !verified || !bookingForm.reportValidity()) return;
+    if (submitting || checkBtn?.disabled || !verified || dateBlocked || !bookingForm.reportValidity()) return;
     setBusy(true);
     if (checkBtn) checkBtn.hidden = true;
     if (statusEl) statusEl.hidden = true;
@@ -479,7 +523,7 @@ const messages = isEn
       // A lost reply leaves it unclear which version the restaurant received.
       submitted = undefined;
     }
-    const payload = { ...Object.fromEntries(fields), receiptId: pendingId };
+    const payload = { ...Object.fromEntries(fields), receiptId: pendingId, lang: isEn ? 'en' : 'vi' };
     resetChallenge();
     try {
       const res = await fetch('/api/booking', {
@@ -488,7 +532,21 @@ const messages = isEn
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(55000),
       });
-      const data = (await res.json()) as { ok?: boolean; outcome?: string; field?: string };
+      const data = (await res.json()) as { ok?: boolean; outcome?: string; field?: string; code?: string; message?: string };
+      if (res.status === 409 && data.code === 'date_unavailable' && data.message) {
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.dataset.kind = 'err';
+          // An earlier attempt with an unknown result may already be with staff.
+          statusEl.textContent = hadPending ? `${data.message} ${messages.checkingLong}` : data.message;
+        }
+        if (!hadPending) setPending('');
+        else if (checkBtn) checkBtn.hidden = false;
+        dateRefused = true;
+        dateInput?.focus();
+        void loadBlackoutDates('reload');
+        return;
+      }
       if (!data.ok) {
         const challengeFailed = res.status === 403 || res.status === 503;
         const invalidField = res.status === 400 ? data.field : undefined;
@@ -542,8 +600,9 @@ const messages = isEn
     if (cardHeader) cardHeader.style.display = 'block';
     successCard.style.display = 'none';
     successCard.classList.remove('visible');
-    setBusy(false);
     resetDate();
+    checkDate();
+    setBusy(false);
   });
 </script>
 
