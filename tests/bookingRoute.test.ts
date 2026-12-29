@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { it } from 'node:test';
+import { beforeEach, it } from 'node:test';
 import { createHash } from 'node:crypto';
-import { handleBooking } from '../src/lib/bookingRoute.ts';
+import { clearAvailabilityCache } from '../src/lib/bookingAvailability.ts';
+import { handleAvailability, handleBooking } from '../src/lib/bookingRoute.ts';
 import { receiptConfig, type BookingConfig } from '../src/lib/receiptConfig.ts';
 import { ictToday, parseReceiptCookie } from '../src/lib/bookingReceipt.ts';
 import { GOOGLE_FORM_URL } from '../src/lib/pinchoBooking.ts';
@@ -32,6 +33,8 @@ const booking = {
 };
 const verified = { success: true, action: 'booking', hostname };
 const siteverify = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+
+beforeEach(clearAvailabilityCache);
 
 function client(send: typeof fetch, host = hostname) {
   const calls: string[] = [];
@@ -182,7 +185,7 @@ it('uses the approved production endpoints only on www and ignores destinations 
   }, live.hostname);
   const reply = await c.post({ ...booking, ...config }, production);
   assert.equal(reply.body.outcome, 'received');
-  assert.deepEqual(c.calls, [siteverify, live.url + '?receipt=1', GOOGLE_FORM_URL, live.url + '?receipt=1']);
+  assert.deepEqual(c.calls, [siteverify, ...Array(2).fill(live.url + '?receipt=1'), GOOGLE_FORM_URL, live.url + '?receipt=1']);
 });
 
 it('recovers the same matched row after a lost reply and an unavailable retry', async () => {
@@ -200,6 +203,7 @@ it('recovers the same matched row after a lost reply and an unavailable retry', 
       return new Response(null, { status: 503 });
     }
     const { action, id } = JSON.parse(String(init?.body));
+    if (action === 'blackout_dates') return Response.json({ ok: true, dates: [] });
     ids.push(id);
     if (action === 'claim') claims++;
     if (claims === 2) throw new Error('unavailable');
@@ -231,7 +235,7 @@ it('returns checking with a cookie when slow dependencies use the remaining poll
   };
   const slow = client(send);
   assert.equal((await slow.post(booking)).body.outcome, 'checking');
-  assert.equal(slow.calls.length, 3);
+  assert.equal(slow.calls.length, 4);
   assert.equal(parseReceiptCookie(slow.cookies[0])?.id, booking.receiptId);
 });
 
@@ -244,4 +248,80 @@ it('logs only fixed booking event fields when verification fails', async (t) => 
     [{ event: 'booking', status: 403, outcome: 'verification_failed' }],
     [{ event: 'booking', status: 400, outcome: 'invalid' }],
   ]);
+});
+
+/** Answers blackout_dates with `dates` and everything else like a working script. */
+function scriptWith(dates: unknown[] | (() => Response)): typeof fetch {
+  let matched = false;
+  return async (url, init) => {
+    if (url === siteverify) return Response.json(verified);
+    if (url === config.formUrl) {
+      matched = true;
+      return new Response();
+    }
+    const { action, key } = JSON.parse(String(init?.body));
+    assert.equal(key, config.key);
+    if (action === 'blackout_dates') return typeof dates === 'function' ? dates() : Response.json({ ok: true, dates });
+    return Response.json({ ok: true, status: matched ? 'received' : 'forwarding', forward: action === 'claim' && !matched });
+  };
+}
+const closedLunch = { date: booking.date, location: 'Tất cả', shift: 'Trưa', type: 'closed' };
+
+it('refuses a closed or full date before any receipt claim or Form post, in the page language', async () => {
+  const day = booking.date.split('-').reverse().join('/');
+  for (const [entry, lang, type, message] of [
+    [{ type: 'closed' }, 'vi', 'closed', `nghỉ ngày ${day}`], [{ type: 'closed' }, 'en', 'closed', 'is closed on'],
+    [{}, 'en', 'full', 'is fully booked on'], [{}, 'fr', 'full', 'đã kín bàn'], [{}, { a: 1 }, 'full', 'đã kín bàn'],
+    [{ type: 'closed', noteEn: 'Private event' }, 'en', 'closed', 'Private event'],
+  ] as const) {
+    clearAvailabilityCache();
+    const c = client(scriptWith([{ date: booking.date, location: 'Tất cả', ...entry }]));
+    const { status, body } = await c.post({ ...booking, lang });
+    assert.equal(status, 409);
+    assert.ok(body.message.includes(message), body.message);
+    assert.deepEqual({ ...body, message: '' }, { ok: false, code: 'date_unavailable', type, field: 'date', message: '' });
+    assert.deepEqual(c.calls, [siteverify, config.url + '?receipt=1']);
+    assert.deepEqual(c.cookies, []);
+  }
+});
+
+it('still takes dinner when only lunch is closed', async () => {
+  const c = client(scriptWith([closedLunch]));
+  assert.equal((await c.post({ ...booking, time: '12:00' })).status, 409);
+  assert.equal((await c.post(booking)).body.outcome, 'received');
+});
+
+it('does not ask for closed dates when the challenge fails', async () => {
+  const c = client(async () => Response.json({ success: false, 'error-codes': ['invalid-input-response'] }));
+  assert.equal((await c.post(booking)).status, 403);
+  assert.deepEqual(c.calls, [siteverify]);
+});
+
+it('takes the booking when the closed dates cannot be read', async t => {
+  t.mock.method(console, 'warn', () => {});
+  for (const fail of [
+    () => { throw new DOMException('slow', 'TimeoutError'); }, () => Response.json({ ok: false, error: 'unauthorized' }),
+    () => Response.json({ ok: false, error: 'bad_request' }), () => new Response('error page', { status: 500 }),
+  ]) {
+    clearAvailabilityCache();
+    assert.equal((await client(scriptWith(fail)).post(booking)).body.outcome, 'received');
+  }
+});
+
+it('serves the dates to the form, and nothing from an unapproved destination', async () => {
+  const calls: string[] = [];
+  const send = scriptWith([closedLunch]);
+  const ask = (host: string, settings: BookingConfig) => handleAvailability(
+    new URL(`https://${host}/api/booking-availability`), settings, (url, init) => { calls.push(String(url)); return send(url, init); });
+  for (const [host, settings] of [
+    [hostname, { ...config, url: 'https://script.google.com/macros/s/unapproved/exec' }], ['other.example', config], [hostname, {}],
+  ] as const) {
+    const refused = await ask(host, settings);
+    assert.equal(refused.status, 503);
+    assert.deepEqual(await refused.json(), { ok: false });
+  }
+  assert.deepEqual(calls, []);
+  const res = await ask(hostname, config);
+  assert.match(res.headers.get('cache-control')!, /max-age=60/);
+  assert.deepEqual(await res.json(), { ok: true, dates: [{ date: booking.date, shift: 'lunch', type: 'closed' }] });
 });

@@ -1,0 +1,22 @@
+{
+  "note": "The answer to { key, action: 'blackout_dates' }. booking-scripts and the three website repositories keep identical copies. `type` is sent only for closed dates; a range is one entry per date.",
+  "rows": [
+    ["date", "location", "shift", "note_vi", "note_en", "active", "type", "end_date"],
+    ["2026-12-31", "Tất cả", "Cả ngày", "", "", true, "", ""],
+    ["2027-02-07", "Tất cả", "Cả ngày", "Nghỉ Tết", "Closed for Tết", true, "Nghỉ", "2027-02-09"],
+    ["2027-02-08", "Tất cả", "Trưa", "", "", true, "Kín bàn", ""],
+    ["2027-03-14", "Tất cả", "Tối", "Tiệc riêng", "Private event", true, "Nghỉ", ""],
+    ["2027-03-20", "Tất cả", "", "", "", false, "Nghỉ", ""]
+  ],
+  "answer": {
+    "ok": true,
+    "dates": [
+      { "date": "2027-02-07", "location": "Tất cả", "shift": "Cả ngày", "noteVi": "Nghỉ Tết", "noteEn": "Closed for Tết", "type": "closed" },
+      { "date": "2027-02-08", "location": "Tất cả", "shift": "Cả ngày", "noteVi": "Nghỉ Tết", "noteEn": "Closed for Tết", "type": "closed" },
+      { "date": "2027-02-09", "location": "Tất cả", "shift": "Cả ngày", "noteVi": "Nghỉ Tết", "noteEn": "Closed for Tết", "type": "closed" },
+      { "date": "2027-03-14", "location": "Tất cả", "shift": "Tối", "noteVi": "Tiệc riêng", "noteEn": "Private event", "type": "closed" },
+      { "date": "2026-12-31", "location": "Tất cả", "shift": "Cả ngày" },
+      { "date": "2027-02-08", "location": "Tất cả", "shift": "Trưa" }
+    ]
+  }
+}
